@@ -67,6 +67,7 @@ export type AppDeps = {
   secret?: string | undefined
   // Addresses of proxies in front of Brain whose X-Forwarded-* headers are believed.
   trustedProxies?: string[]
+  railwayPublicHost?: string | undefined
   // RSC_BRAIN_LOCAL_ONLY: the container's gateway, whose plain requests count as this machine (src/http/conn.ts).
   localGateways?: string[]
   // Replaces SMTP (tests); the server sends with the mail settings of the installation.
@@ -527,7 +528,11 @@ export async function sendDownload(
 export function createHandler(deps: AppDeps) {
   const routes = deps.routes ?? ROUTES
   const log = deps.log ?? stdoutLog
-  const connOptions = { trusted: deps.trustedProxies ?? [], localGateways: deps.localGateways ?? [] }
+  const connOptions = {
+    trusted: deps.trustedProxies ?? [],
+    localGateways: deps.localGateways ?? [],
+    railwayPublicHost: deps.railwayPublicHost,
+  }
   const rate = rateLimiter(deps.clock)
   const timings = { ...EVENT_TIMINGS, ...(deps.events ?? {}) }
   const hub = eventHub(deps.db, timings, log)

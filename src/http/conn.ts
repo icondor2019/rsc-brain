@@ -8,6 +8,7 @@
 // to the network, every outside client would also arrive from the gateway, and passwords would cross it in clear.
 import type { IncomingMessage } from 'node:http'
 import type { TLSSocket } from 'node:tls'
+import { railwayConnection } from './railway.ts'
 import type { Conn } from './router.ts'
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -17,6 +18,8 @@ export type ConnOptions = {
   trusted: string[]
   // With RSC_BRAIN_LOCAL_ONLY: the container's gateway; empty otherwise.
   localGateways: string[]
+  // Explicit Railway environment trust, disabled unless configured at startup.
+  railwayPublicHost?: string | undefined
 }
 
 const plain = (ip: string) => (ip.startsWith('::ffff:') ? ip.slice(7) : ip)
@@ -30,6 +33,18 @@ export function connOf(req: IncomingMessage, o: ConnOptions): Conn {
   const proxied =
     h['x-forwarded-for'] !== undefined || h['x-forwarded-proto'] !== undefined || h.forwarded !== undefined
   const userAgent = String(h['user-agent'] ?? '').slice(0, 200)
+  if (o.railwayPublicHost) {
+    // Fail closed on a malformed ingress envelope. Never fall back to the
+    // loopback/local-only exception or the separate proxy IP allowlist.
+    return (
+      railwayConnection(req, o.railwayPublicHost) ?? {
+        encrypted: Boolean((req.socket as TLSSocket).encrypted),
+        local: false,
+        ip: remote,
+        userAgent,
+      }
+    )
+  }
   if (proxied && o.trusted.includes(remote)) {
     // The trusted proxy appends what it saw: the last entry is its own; earlier ones the client wrote.
     const last = (v: string | string[] | undefined) =>

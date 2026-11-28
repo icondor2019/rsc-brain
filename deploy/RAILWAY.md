@@ -28,16 +28,45 @@ Never commit it or the database credentials.
 Use `/v1/health` as the Railway healthcheck and port `8090` as the public
 domain's target port. Do not add a public TCP proxy to PostgreSQL.
 
-The deployment in `reasonable-optimism` was observed receiving Railway edge
-traffic from `100.64.0.1` through `100.64.0.4`. It uses:
+## HTTPS and the trust boundary
+
+Railway terminates public TLS and forwards HTTP to the application. Its
+[networking specification](https://docs.railway.com/networking/public-networking/specs-and-limits)
+defines `X-Forwarded-Proto: https` and `X-Real-IP`. Railway's
+[support response](https://station.railway.com/questions/supported-proxy-trust-configuration-for-198549e9)
+explains that proxy peers are not a stable allowlist and forwarding headers are
+not signed. The trust boundary is the project/environment, not a guessed CIDR.
+
+An explicit Railway ingress mode is available, **disabled by default**. Before
+enabling it, verify the environment contains only this application and trusted
+supporting services (in this deployment, its dedicated PostgreSQL). Neither
+service may have a public TCP proxy. Keep unrelated applications in other
+projects/environments. Do not add untrusted workloads to this environment.
+
+Only after the owner accepts this environment trust boundary, set:
 
 ```dotenv
-RSC_BRAIN_TRUSTED_PROXIES=100.64.0.1,100.64.0.2,100.64.0.3,100.64.0.4,::ffff:100.64.0.1,::ffff:100.64.0.2,::ffff:100.64.0.3,::ffff:100.64.0.4
+RSC_BRAIN_RAILWAY_INGRESS=1
+RSC_BRAIN_TRUSTED_PROXIES=
 ```
 
-This is an exact proxy allowlist, not a wildcard. Recheck the peer address if
-Railway changes its routing. Do not trust arbitrary forwarded headers or enable
-local-only mode for a public deployment.
+The mode requires Railway runtime metadata and the provider's
+`RAILWAY_PUBLIC_DOMAIN`. It requires matching Host and X-Forwarded-Host values,
+exactly `X-Forwarded-Proto: https`, and one valid numeric `X-Real-IP`. It does not
+parse a hop count from X-Forwarded-For. A malformed envelope fails closed and
+never falls back to treating the caller as local. Login/session behavior is
+unchanged; HTTPS sessions receive Secure cookies. Local-only, companion mode,
+and a separate trusted-proxy IP list cannot be combined with this mode.
+
+These checks validate the envelope, **they do not authenticate the edge**.
+Any process able to connect directly from the same environment can forge the
+headers. Treat compromise of another service in this environment as compromise
+of the ingress boundary. If this is outside your threat model, use an
+authenticated ingress/tunnel, or deploy the original Compose stack with a
+controlled Caddy proxy; do not enable this mode.
+
+The earlier observed-IP allowlist is only a temporary diagnostic configuration;
+it fails when Railway rotates edge peers and is not a supported permanent fix.
 
 Before handing over a fresh installation, verify that `/v1/health` returns
 `ok: true` and `database: "ok"`, and that `/v1/setup` returns

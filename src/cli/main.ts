@@ -28,6 +28,7 @@ import { closeIdle } from '../domain/sessions.ts'
 import { foldTrail } from '../domain/trail.ts'
 import { createHandler } from '../http/app.ts'
 import { defaultGateway, dockerGateway } from '../http/conn.ts'
+import { railwayIngressHost } from '../http/railway.ts'
 import { providersFromEnv } from '../meaning/providers.ts'
 import { applyStored } from '../meaning/stored.ts'
 import {
@@ -124,6 +125,7 @@ Environment:
   RSC_BRAIN_HOST           address to listen on (default 127.0.0.1)
   RSC_BRAIN_SECRET         installation secret (32+ characters) that seals second factors and mail
   RSC_BRAIN_TRUSTED_PROXIES  proxies whose X-Forwarded-Proto/-For are believed (comma separated)
+  RSC_BRAIN_RAILWAY_INGRESS  1 to trust Railway forwarding in an isolated, trusted environment (see deploy/RAILWAY.md)
   RSC_BRAIN_LOCAL_ONLY     1 in a container published on 127.0.0.1 alone (RSC_BRAIN_PUBLISH=127.0.0.1:<port>):
                            requests from the container's gateway count as this machine
   RSC_BRAIN_BACKUPS        folder of the copies; with it, serve makes a copy every day
@@ -172,6 +174,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === 'serve') {
     const cfg = readConfig()
+    const railwayPublicHost = railwayIngressHost(process.env)
     const db = openPool(cfg.databaseUrl)
     await migrate(db, undefined, { log })
     // Which optional extensions search uses (spec v0.6): BM25 ranking, meaning compared by pgvector.
@@ -219,6 +222,7 @@ async function main(argv: string[]): Promise<number> {
         meaning,
         secret: cfg.secret,
         trustedProxies: cfg.trustedProxies,
+        railwayPublicHost,
         localGateways,
         companion: cfg.companion,
         backups: cfg.backups,
