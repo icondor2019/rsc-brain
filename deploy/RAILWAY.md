@@ -29,10 +29,10 @@ Use `/v1/health` as the Railway healthcheck and port `8090` as the public
 domain's target port. Do not add a public TCP proxy to PostgreSQL.
 
 The deployment in `reasonable-optimism` was observed receiving Railway edge
-traffic from `100.64.0.1`. It uses:
+traffic from `100.64.0.1` through `100.64.0.4`. It uses:
 
 ```dotenv
-RSC_BRAIN_TRUSTED_PROXIES=100.64.0.1,::ffff:100.64.0.1
+RSC_BRAIN_TRUSTED_PROXIES=100.64.0.1,100.64.0.2,100.64.0.3,100.64.0.4,::ffff:100.64.0.1,::ffff:100.64.0.2,::ffff:100.64.0.3,::ffff:100.64.0.4
 ```
 
 This is an exact proxy allowlist, not a wildcard. Recheck the peer address if
