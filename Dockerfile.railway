@@ -1,0 +1,37 @@
+# Railway builds do not support Docker VOLUME or unnamed BuildKit cache mounts.
+# Persistent backups are mounted by Railway at /backups, not declared in the image.
+FROM node:25.9.0-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM node:25.9.0-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS build
+WORKDIR /app
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.json tsconfig.build.json ./
+COPY src src
+COPY web web
+COPY migrations migrations
+COPY LICENSE ./
+RUN npm run build && chmod -R a+rX dist migrations package.json LICENSE
+
+FROM node:25.9.0-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4
+ENV NODE_ENV=production \
+    RSC_BRAIN_HOST=0.0.0.0 \
+    RSC_BRAIN_PORT=8090 \
+    RSC_BRAIN_BACKUPS=/backups
+WORKDIR /app
+COPY --from=deps /app/node_modules node_modules
+COPY --from=build /app/dist dist
+COPY --from=build /app/package.json /app/LICENSE ./
+COPY --from=build /app/migrations migrations
+RUN apk add --no-cache su-exec \
+ && chmod 0755 dist/cli/main.js \
+ && ln -s /app/dist/cli/main.js /usr/local/bin/rsc-brain \
+ && mkdir -p /backups && chown node:node /backups
+EXPOSE 8090
+# Railway mounts volumes as root. Fix the mount's ownership, then run as node.
+ENTRYPOINT ["sh", "-ec", "chown node:node /backups; exec su-exec node \"$@\"", "--"]
+CMD ["rsc-brain", "serve"]
